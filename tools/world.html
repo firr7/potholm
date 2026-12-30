@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf8"><body style="margin:0;background:#888"><script type="module">
+import * as THREE from 'three';
+import { makeTextures, SignSheet, L } from '/src/gfx/textures.js';
+import { initMaterials, U, mats } from '/src/gfx/material.js';
+import { Terrain } from '/src/world/terrain.js';
+import { World, QUALITY } from '/src/world/index.js';
+import { Sky } from '/src/gfx/sky.js';
+const q = new URLSearchParams(location.search), W = +(q.get('w') || 1200), H = +(q.get('h') || 675); const t0 = performance.now(); const lap = (n) => console.log(n, Math.round(performance.now() - t0));
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.append(r.domElement); r.shadowMap.enabled = true; r.info.autoReset = false;
+const tex = makeTextures(), signs = new SignSheet(); initMaterials(tex, signs, L); lap('tex'); const T = new Terrain(); lap('terrain');
+const sc = new THREE.Scene(), w = new World(sc, T, signs), sky = new Sky(sc); for (const p of w.build()) lap('build ' + p); w.setQuality(QUALITY[q.get('q') || 'high']);
+const cam = new THREE.PerspectiveCamera(+(q.get('fov') || 70), W / H, .1, 1600); const views = (q.get('v') || '-520,1.7,-345,3.14,0,11').split(';'); window.shots = views.length; window.r = r;
+window.go = (i) => { const v = views[i].split(',').map(Number); const g = T.ground(v[0], v[2], {}).y; cam.position.set(v[0], (v[1] < 300 ? Math.max(g, 4) : 0) + v[1], v[2]); cam.rotation.set(v[4], v[3], 0, 'YXZ'); cam.updateMatrixWorld(); U.uTime.value = 10; U.uWet.value = v[6] || 0; sky.update((v[5] || 11) * 60, v[6] || 0, cam, new THREE.Vector3(), 0.016); mats.world.userData.u.uLampScale.value = U.uNight.value; U.uEmit.value.set([0, 1, U.uNight.value, U.uNight.value * 2, 0, 0, 0, 0, 0, 1.2, 1, 1]); w.update(cam); r.info.reset(); r.render(sc, cam); console.log('view', i, 'calls', r.info.render.calls, 'tris', r.info.render.triangles); };
+go(0); lap('first frame'); document.title = 'ready';
+</script>
