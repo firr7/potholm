@@ -2,6 +2,8 @@
 // Shape space: y up, x right, zf forward-positive. Everything is emitted in car space with forward = -z.
 import { clamp, lerp, smooth } from '../core/math.js';
 import { EMIT, Geo } from './geo.js';
+/** How far the instruments lean back, in radians. */
+export const DIAL_TILT = 0.3;
 
 export function buildCar(spec, color, opt = {}) {
   const S = spec.shape,
@@ -1042,36 +1044,44 @@ export function buildCar(spec, color, opt = {}) {
     [-wIn, dashY - 0.28, dz0],
     [0, -1, 0],
   );
-  const gz = dz1 - 0.012,
-    gy = dashY - 0.075,
-    gr = 0.066;
+  // instruments: leaning back towards the driver, clear of the hood above them, fuel between the big two
+  const gr = 0.077,
+    gy = dashY - 0.078,
+    gz = dz1 - 0.05,
+    ct = Math.cos(DIAL_TILT),
+    sn = Math.sin(DIAL_TILT);
   inn.tex('plastic', '#1d1b1a', { sky: 0.95 });
   inn.push();
-  inn.move(eyeX, dashY - 0.155, -dz1);
-  inn.box(0, 0, 0.004, 0.4, 0.17, 0.02);
-  inn.box(0, 0.165, 0.03, 0.42, 0.014, 0.12);
+  inn.move(eyeX, gy, -gz);
+  inn.rot(-DIAL_TILT, 0, 0);
+  inn.box(0, -0.092, -0.032, 0.42, 0.184, 0.04);
+  inn.box(0, 0.09, -0.02, 0.44, 0.012, 0.075);
   inn.pop();
-  const gauge = (t, x, r, emit = EMIT.DASH) => {
-    inn.tex(t, null, { emit, sky: 0.8 });
+  const vmax = opt.id === 'merle' || opt.id === 'aurelin' ? 240 : 180;
+  // a point on the tilted face: up along it, out towards the driver
+  const onDial = (x, up, out = 0) => [x, gy + up * ct + out * sn, gz + up * sn - out * ct];
+  const gauge = (t, x, up, r) => {
+    inn.tex(t, null, { emit: EMIT.DASH, sky: 0.95 });
+    const o = 0.009;
     flat(
       inn,
-      [x - r, gy - r, gz - 0.012],
-      [x + r, gy - r, gz - 0.012],
-      [x + r, gy + r, gz - 0.012],
-      [x - r, gy + r, gz - 0.012],
-      [0, 0, -1],
+      onDial(x - r, up - r, o),
+      onDial(x + r, up - r, o),
+      onDial(x + r, up + r, o),
+      onDial(x - r, up + r, o),
+      [0, sn, -ct],
       { uv: (u, v) => [u, 1 - v] },
     );
   };
-  gauge('speedo', eyeX - 0.075, gr);
-  gauge('tacho', eyeX + 0.075, gr);
+  gauge(vmax === 240 ? 'speedo2' : 'speedo', eyeX - 0.108, 0.006, gr);
+  gauge('tacho' + spec.red, eyeX + 0.108, 0.006, gr);
+  gauge('fuelg', eyeX, 0.046, 0.037);
   inn.s.emit = 0;
-  gauge('fuelg', eyeX + 0.0, 0.028);
   const needles = [
-    [eyeX - 0.075, gy, 0.05],
-    [eyeX + 0.075, gy, 0.05],
-    [eyeX, gy, 0.02],
-  ].map(([x, y, l]) => ({ p: V(x, y, gz - 0.018), l }));
+    [eyeX - 0.108, 0.006, 0.058],
+    [eyeX + 0.108, 0.006, 0.058],
+    [eyeX, 0.046, 0.026],
+  ].map(([x, up, l]) => ({ p: V(...onDial(x, up, 0.013)), l }));
   inn.tex('radio', null, { sky: 0.95 });
   flat(
     inn,
@@ -1345,7 +1355,9 @@ export function buildCar(spec, color, opt = {}) {
   inn.cyl(gb[0], gb[1] - 0.05, gb[2], 0.07, 0.02, 0.09, 8, 1);
   const nd = P('needle').o;
   nd.tex('white', '#e8562c', { emit: EMIT.DASH });
-  nd.box(0.4, -0.03, 0, 1.2, 0.06, 0.05);
+  nd.box(0.4, -0.035, 0, 1.2, 0.07, 0.03);
+  nd.tex('plastic', '#1a1918');
+  nd.box(0, -0.11, 0.02, 0.22, 0.22, 0.03);
   // taxi roof sign
   const taxi = P('taxi').o;
   taxi.tex('plastic', '#e8c13a', { emit: EMIT.GLOW });
@@ -1427,6 +1439,7 @@ export function buildCar(spec, color, opt = {}) {
     seats: seats.map((q) => ({ x: q.x, y: q.y, z: -q.z })),
     eye: { x: eyeX, y: Math.min(S.roof - 0.19, seatY + 0.66), z: -(seatZ + 0.03) },
     needles,
+    vmax,
     mirror: mirror.map((m) => V(...m)),
     steer: { p: V(...wheelC), tilt },
     gearPos: gb,

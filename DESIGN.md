@@ -136,6 +136,9 @@ road. Wheels query the analytic road surface, not a mesh, so tarmac is smooth an
 - Static world merged per 128 m tile, trees and grass instanced, far trees are crossed cards, interiors only near.
 - Colliders for trees exist only within a few metres of somebody. All 14 000 at once cost 1.8 ms per physics step,
   now it is 0.4 ms.
+- Measured: edge smoothing (MSAA) was the largest single cost, so only High has it. The sky is drawn last and your own
+  cabin first, the ground reads only the textures that show, noise comes from a table, and headlight maths is skipped
+  while nothing is lit.
 - "Lower it when slow" reduces the resolution step by step when the frame time stays high, and raises it again.
 
 **Installable site**

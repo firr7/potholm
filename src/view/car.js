@@ -8,6 +8,8 @@ import { Vehicle } from '../sim/vehicle.js';
 import { RAPIER } from '../sim/physics.js';
 import { Track } from '../net/pose.js';
 import { clamp, damp, lerp, qInvRot, qRot, round, smooth } from '../core/math.js';
+import { DIAL_TILT } from '../gfx/carmodel.js';
+const IDLE = 900;
 
 const cache = new Map();
 export function carGeometry(model, color, ru) {
@@ -151,6 +153,7 @@ export class CarUnit {
     }
     if ((o.tp || 0) !== this.tp) {
       this.tp = o.tp || 0;
+      if (this.v && !o.en) this.v.engine = false;
       this.teleport({ x: o.p[0], y: o.p[1], z: o.p[2] }, { x: o.q[0], y: o.q[1], z: o.q[2], w: o.q[3] });
       this.track.s.length = 0;
     }
@@ -212,6 +215,7 @@ export class CarUnit {
       v = this.v,
       mine = this.mine;
     if (!mine) {
+      v.engine = !!o.en; // so that whoever takes the car over finds the engine as it was left
       if (this.mode === 'dyn') {
         this.track.s.length = 0;
       }
@@ -228,16 +232,18 @@ export class CarUnit {
     const drv = !!o.seats[0];
     if (this.mode === 'sleep') {
       if (drv) this.wake();
-      else return;
+      else {
+        if (v.engine) this.idle(dt);
+        return;
+      }
     }
     if (!drv) {
       v.in.throttle = 0;
       v.in.brake = 0;
       v.in.steer = 0;
       v.in.hand = o.hb ? 1 : 0;
-      v.engine = false;
       v.cranking = false;
-      if (v.gear !== 0 && v.s.gearbox !== 'auto' && !o.hb) v.gear = 0;
+      if (v.gear !== 0 && v.s.gearbox !== 'auto' && (!o.hb || v.engine)) v.gear = 0; // left running, it idles in neutral
     }
     let kg = 0;
     for (const s of o.seats) if (s) kg += 78;
@@ -260,6 +266,7 @@ export class CarUnit {
       }
     }
     this.consume(dt);
+    this.tellEngine();
     this.statT += dt;
     if (this.statT > 1) {
       this.statT = 0;
@@ -270,6 +277,24 @@ export class CarUnit {
       this.vel = { x: 0, y: 0, z: 0 };
       this.setMode('sleep');
     }
+  }
+  /** Parked with the engine running: no physics needed, but it still drinks. */
+  idle(dt) {
+    const v = this.v;
+    v.fuel = Math.max(0, v.fuel - dt * 0.0009);
+    if (v.fuel <= 0) v.engine = false;
+    this.statT += dt;
+    if (this.statT > 10 || !v.engine) {
+      this.statT = 0;
+      this.report();
+    }
+    this.tellEngine();
+  }
+  tellEngine() {
+    const en = this.v.engine ? 1 : 0;
+    if ((this.o.en || 0) === en) return;
+    this.o.en = en;
+    this.game.ses.act('carstat', { c: this.id, en });
   }
   consume(dt) {
     const v = this.v,
@@ -370,7 +395,7 @@ export class CarUnit {
         this.spinV[i] = w.w;
       });
       this.steer = v.steer;
-      this.rpm = this.mode === 'dyn' ? v.rpm : 0;
+      this.rpm = this.mode === 'dyn' ? v.rpm : v.engine ? IDLE : 0;
       this.load = v.throttle;
       this.slip = 0;
       if (this.mode === 'dyn')
@@ -416,8 +441,8 @@ export class CarUnit {
     } else {
       this.pos.set(...o.p);
       this.quat.set(...o.q);
-      this.rpm = 0;
-      this.flags = 0;
+      this.rpm = o.en ? IDLE : 0;
+      this.flags = o.en ? 1 : 0;
       this.slip = 0;
       for (let i = 0; i < 4; i++) {
         this.spinV[i] = 0;
@@ -434,6 +459,11 @@ export class CarUnit {
     this.speed = speed;
     // LOD: one merged mesh far away unless something hangs open
     const det = d < 42 * game.world.q.lod + (o.dm ? 25 : 0) || this.local;
+    const near = this.local ? -3 : 0; // your own cabin covers a third of the screen: draw it first
+    if (near !== this.order) {
+      this.order = near;
+      this.detail.traverse((m) => m.isMesh && !m.material.transparent && (m.renderOrder = near));
+    }
     this.detail.visible = det;
     this.far.visible = !det;
     this.lightsUpdate(dt);
@@ -511,9 +541,9 @@ export class CarUnit {
       const [sp, ta, fu] = this.needles,
         a = (t, max) => -(2.356 + clamp(t / max, 0, 1.03) * 4.712) + 0;
       const jit = this.flags & 1 ? Math.sin(game.time * 41) * 0.01 : 0;
-      sp.rotation.set(0, 0, a(speed * 3.6, 200));
-      ta.rotation.set(0, 0, a(this.rpm / 1000, 8) + jit);
-      fu.rotation.set(0, 0, -(3.5 + clamp((mine ? v.fuel : o.fuel) / this.spec.tank, 0, 1) * 2.42));
+      sp.rotation.set(-DIAL_TILT, 0, a(speed * 3.6, this.model.vmax));
+      ta.rotation.set(-DIAL_TILT, 0, a(this.rpm / 1000, 8) + jit);
+      fu.rotation.set(-DIAL_TILT, 0, -(3.5 + clamp((mine ? v.fuel : o.fuel) / this.spec.tank, 0, 1) * 2.42));
     }
   }
   /** after a physics step: remember both ends for smooth drawing */

@@ -24,7 +24,7 @@ export const QUALITY = {
     lights: 2,
     points: 1,
     people: 70,
-    aa: true,
+    aa: false, // costs more than anything else on integrated graphics
   },
   high: {
     far: 900,
@@ -338,6 +338,7 @@ export class World {
           me.castShadow = s === 1;
           me.matrixAutoUpdate = false;
           me.visible = false;
+          me.renderOrder = 2; // after houses, roads and cars, which hide much of it
           this.group.add(me);
           t.l.push(me);
         }
@@ -711,6 +712,12 @@ export class World {
         for (const q of list) this.ph.world.removeCollider(q, false);
         this.trunks.delete(c);
       }
+  }
+  /** Nothing in here moves, so Three need not walk through it every frame. */
+  freeze() {
+    this.group.updateMatrixWorld(true);
+    this.group.traverse((m) => (m.matrixAutoUpdate = false));
+    this.group.matrixWorldAutoUpdate = false;
   }
   setQuality(q) {
     this.q = q;

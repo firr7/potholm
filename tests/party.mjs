@@ -287,7 +287,13 @@ await B.wait((id) => app.ses.S.cars[id].lend[app.ses.pid], acar);
 const r1 = await tryKey();
 ok(r0 === false && r1 === true, `Bo can sit in Anna's car, but it starts only after she lends it (${r0}, ${r1})`);
 await B.e(() => kit.press('enter'));
-await B.e(() => kit.wait(700));
+await B.e(() => kit.wait(2600));
+const run = (q) => q.e((id) => [game.cars.get(id).flags & 1, app.ses.S.cars[id].en].join(), acar);
+const rr = [await run(A), await run(B), await run(C)];
+ok(
+  rr.every((x) => x === '1,1'),
+  `the engine he left running runs for everybody (${rr.join(' | ')})`,
+);
 await click(A, '^Give it away');
 ok(
   await B.wait((id) => app.ses.S.cars[id].o === app.ses.pid, acar),

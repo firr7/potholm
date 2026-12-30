@@ -1,7 +1,18 @@
 // The one shader everything uses: Lambert + texture array + baked sky/lamp light + fake sky reflection + warm fog,
 // graded and dithered at the end so no full-screen pass is needed (integrated GPUs say thanks).
 import * as THREE from 'three';
+import { rng } from '../core/math.js';
 
+const noiseTable = () => {
+  const R = rng(4242),
+    d = new Uint8Array(256 * 256);
+  for (let i = 0; i < d.length; i++) d[i] = R() * 256;
+  const t = new THREE.DataTexture(d, 256, 256, THREE.RedFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+};
 export const U = {
   uTex: { value: null },
   uLeaf: { value: null },
@@ -20,6 +31,8 @@ export const U = {
   uLampCol: { value: new THREE.Color(1.0, 0.72, 0.42) },
   uExposure: { value: 1.12 },
   uFlash: { value: 0 },
+  uNoise: { value: noiseTable() },
+  uLit: { value: 1 }, // 0 while no headlight, torch or fire is lit, so daylight does not pay for them
   uWind: { value: 1 },
 };
 const VERT_DECL = `
@@ -38,7 +51,7 @@ float hAt(ivec2 c){ return texelFetch(uHeight, clamp(c, ivec2(0), ivec2(512)), 0
 const FRAG_DECL = `
 varying vec4 vCol; varying vec3 vWP; varying vec2 vTuv; flat varying vec4 vMat; varying float vLamp;
 precision highp sampler2DArray;
-uniform sampler2DArray uTex; uniform sampler2DArray uLeaf; uniform float uEmit[12]; uniform float uTime, uNight, uWet, uFogD, uCrunch, uExposure, uLampScale, uDirt, uOpacity, uGlow;
+uniform sampler2D uNoise; uniform float uLit; uniform sampler2DArray uTex; uniform sampler2DArray uLeaf; uniform float uEmit[12]; uniform float uTime, uNight, uWet, uFogD, uCrunch, uExposure, uLampScale, uDirt, uOpacity, uGlow;
 uniform vec3 uZenith, uHorizon, uFog, uFogSun, uSunDir, uSunCol, uLampCol;
 #ifdef SIGN
 uniform sampler2D uSign;
@@ -47,23 +60,27 @@ uniform sampler2D uSign;
 varying vec3 vBlend;
 #endif
 vec3 skyAt(vec3 d){ float h = clamp(d.y, 0.0, 1.0); vec3 c = mix(uHorizon, uZenith, 1.0 - pow(1.0 - h, 2.2)); float s = max(dot(d, uSunDir), 0.0); return c + uFogSun * pow(s, 8.0) * 0.35; }
-float bayer(vec2 p){ ivec2 i = ivec2(p) & 3; int k = i.x + i.y * 4; const float m[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.); return (m[k] + 0.5) / 16.0 - 0.5; }
-float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+float by2(vec2 a){ a = floor(a); return fract(a.x * 0.5 + a.y * a.y * 0.75); }
+float bayer(vec2 p){ return by2(p * 0.5) * 0.25 + by2(p) - 0.46875; }
+float vn(vec2 p){ vec2 i = floor(p), f = p - i; return texture(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0).r; } // value noise from a small table
 vec3 toLin(vec3 c){ return c * c * (0.35 + 0.65 * c); }
 `;
 const MAP = {
   base: `vec4 tx = texture(uTex, vec3(vTuv, vMat.x)); diffuseColor.rgb = tx.rgb * mix(vec3(1.0), toLin(vCol.rgb), tx.a);`,
   leaf: `vec4 tx = texture(uLeaf, vec3(vTuv, vMat.x)); if (tx.a < 0.42) discard; diffuseColor.rgb = tx.rgb * toLin(vCol.rgb) * 1.15;`,
   sign: `vec4 tx = texture(uSign, vTuv); diffuseColor.rgb = tx.rgb * toLin(vCol.rgb);`,
+  // only the ground types that show at this pixel are read
   terrain: `
-    vec2 q = vWP.xz; float mac = vn(q * 0.021) * 0.5 + vn(q * 0.09 + 7.0) * 0.3 + vn(q * 0.4 + 3.0) * 0.2; float big = vn(q * 0.0065 + 11.0);
-    vec4 a = texture(uTex, vec3(q * 0.31, L_GRASS)); vec4 b = texture(uTex, vec3(q.yx * 0.29, L_DRY)); vec4 f = texture(uTex, vec3(q * 0.27, L_FOREST)); vec4 r = texture(uTex, vec3(q * 0.22 + vWP.y * 0.1, L_ROCK)); vec4 d = texture(uTex, vec3(q * 0.33, L_DIRT)); vec4 fi = texture(uTex, vec3(q * 0.25, L_FIELD));
-    float edge = a.g * 0.5; vec3 c = mix(a.rgb, b.rgb, smoothstep(0.42, 0.68, mac * 0.6 + big * 0.42 + (edge - 0.1) * 0.6));
-    c = mix(c, f.rgb, smoothstep(0.35, 0.65, vBlend.x + (edge - 0.1) * 0.8)); c = mix(c, fi.rgb, smoothstep(0.45, 0.55, vBlend.z));
-    c = mix(c, d.rgb, smoothstep(0.4, 0.62, vBlend.y + (edge - 0.1) * 0.9));
-    float slope = 1.0 - normalize(vNW).y; c = mix(c, r.rgb, smoothstep(0.2, 0.32, slope + (edge - 0.1) * 0.3));
-    c = mix(c, texture(uTex, vec3(q * 0.33, L_SAND)).rgb, smoothstep(5.3, 4.5, vWP.y + mac * 0.8));
+    vec2 q = vWP.xz, qx = dFdx(q), qy = dFdy(q); float mac = vn(q * 0.021) * 0.5 + vn(q * 0.09 + 7.0) * 0.3 + vn(q * 0.4 + 3.0) * 0.2; float big = vn(q * 0.0065 + 11.0);
+    #define GT(s, l) textureGrad(uTex, vec3(q * s, l), qx * s, qy * s).rgb
+    vec3 c = GT(0.31, L_GRASS); float edge = c.g * 0.5, slope = 1.0 - normalize(vNW).y;
+    float wb = smoothstep(0.42, 0.68, mac * 0.6 + big * 0.42 + (edge - 0.1) * 0.6), wf = smoothstep(0.35, 0.65, vBlend.x + (edge - 0.1) * 0.8), wi = smoothstep(0.45, 0.55, vBlend.z), wd = smoothstep(0.4, 0.62, vBlend.y + (edge - 0.1) * 0.9), wr = smoothstep(0.2, 0.32, slope + (edge - 0.1) * 0.3), ws = smoothstep(5.3, 4.5, vWP.y + mac * 0.8);
+    if (wb > 0.004) c = mix(c, textureGrad(uTex, vec3(q.yx * 0.29, L_DRY), qx.yx * 0.29, qy.yx * 0.29).rgb, wb);
+    if (wf > 0.004) c = mix(c, GT(0.27, L_FOREST), wf);
+    if (wi > 0.004) c = mix(c, GT(0.25, L_FIELD), wi);
+    if (wd > 0.004) c = mix(c, GT(0.33, L_DIRT), wd);
+    if (wr > 0.004) c = mix(c, textureGrad(uTex, vec3(q * 0.22 + vWP.y * 0.1, L_ROCK), qx * 0.22, qy * 0.22).rgb, wr);
+    if (ws > 0.004) c = mix(c, GT(0.33, L_SAND), ws);
     diffuseColor.rgb = c * (0.7 + mac * 0.5) * mix(vec3(0.86, 1.02, 0.84), vec3(1.1, 1.0, 0.92), big);`,
 };
 
@@ -158,6 +175,11 @@ export function patch(mat, kind, extra = {}) {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n vObjY = position.y;')
         .replace('vObjY = position.y;\n vObjY', 'vObjY');
     const LB = THREE.ShaderChunk.lights_fragment_begin
+      .replace('#if ( NUM_POINT_LIGHTS > 0 )', 'if (uLit > 0.5) {\n#if ( NUM_POINT_LIGHTS > 0 )')
+      .replace(
+        '#if ( NUM_SUN_LIGHTS > 0 ) && defined( RE_Direct )',
+        '}\n#if ( NUM_SUN_LIGHTS > 0 ) && defined( RE_Direct )',
+      )
       .replace(
         'getDirectionalLightInfo( directionalLight, directLight );',
         'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= skyAcc;',
@@ -184,7 +206,7 @@ export function patch(mat, kind, extra = {}) {
       `
       vec3 Nw = inverseTransformDirection(normal, viewMatrix), Vw = normalize(cameraPosition - vWP);
       outgoingLight += diffuseColor.rgb * uLampCol * vLamp * uLampScale * 1.5 + diffuseColor.rgb * uLampCol * uGlow;
-      float em = uEmit[int(vMat.y + 0.5)]; if (vMat.y > 0.5) outgoingLight += diffuseColor.rgb * em * (vMat.y < 2.5 && vMat.y > 1.5 ? vec3(1.5, 1.05, 0.6) : vec3(1.35, 1.25, 1.1));
+      float em = vMat.y > 0.5 ? uEmit[int(vMat.y + 0.5)] : 0.0; if (vMat.y > 0.5) outgoingLight += diffuseColor.rgb * em * (vMat.y < 2.5 && vMat.y > 1.5 ? vec3(1.5, 1.05, 0.6) : vec3(1.35, 1.25, 1.1));
       float gl = vMat.z;
       #if ${kind === 'terrain' || kind === 'leaf' ? 0 : 1}
       { float up = smoothstep(0.75, 0.98, Nw.y) * ${extra.dirt ? 'smoothstep(0.96, 1.0, vCol.a)' : 'smoothstep(0.55, 1.0, vCol.a)'}; float w = uWet * up; float pud = smoothstep(0.52, 0.66, vn(vWP.xz * 0.45)) * w; outgoingLight *= 1.0 - 0.34 * w - 0.2 * pud; gl = max(gl, w * 0.16 + pud * 0.75); }

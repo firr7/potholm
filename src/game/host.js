@@ -37,6 +37,7 @@ export class Host {
     for (const c of Object.values(this.S.cars)) {
       c.seats = c.seats.map(() => '');
       c.sim = '';
+      c.en = 0;
       c.test = null;
     }
     for (const i of Object.values(this.S.items))
@@ -182,6 +183,7 @@ export class Host {
     for (const c in S.cars)
       if (S.cars[c].sim === pid) {
         S.cars[c].sim = '';
+        S.cars[c].en = 0;
         this.touch('cars', c);
       }
     for (const i in S.items)
@@ -474,6 +476,7 @@ export class Host {
       p: [s.x, s.y + 0.05, s.z],
       q: [0, q.y, 0, q.w],
       sim: '',
+      en: 0,
       dm: 0,
       li: 0,
       hb: 1,
@@ -817,7 +820,7 @@ const A = {
   carstat(pid, p, a) {
     const o = this.S.cars[a.c];
     if (!o || (o.sim !== pid && o.sim)) return;
-    for (const k of ['p', 'q', 'fuel', 'dirt', 'dmg', 'odo', 'hb', 'li']) if (a[k] !== undefined) o[k] = a[k];
+    for (const k of ['p', 'q', 'fuel', 'dirt', 'dmg', 'odo', 'hb', 'li', 'en']) if (a[k] !== undefined) o[k] = a[k];
     if (a.w)
       for (const k in PARTS)
         if (o.w[k] >= 0 && a.w[k] !== undefined) o.w[k] = clamp(round(Math.min(o.w[k], a.w[k]), 4), 0, 1);
@@ -881,7 +884,7 @@ const A = {
       const s = this.env.plots[p.h].carSpot,
         q = qYaw(s.yaw);
       o.seats.forEach((x) => x && this.exitCar(x));
-      Object.assign(o, { p: [s.x, s.y + 0.2, s.z], q: [0, q.y, 0, q.w], sim: '', tp: (o.tp || 0) + 1 });
+      Object.assign(o, { p: [s.x, s.y + 0.2, s.z], q: [0, q.y, 0, q.w], sim: '', en: 0, tp: (o.tp || 0) + 1 });
       this.touch('cars', a.c);
       return 'The tow truck left it on your drive.';
     }

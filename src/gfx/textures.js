@@ -853,48 +853,57 @@ def('engine', 0.7, (c, r) => {
 });
 const dial = (c, max, step, red, unit) => {
   fill(c, 'rgb(20,20,21)');
-  disc(c, 64, 64, 62, 'rgb(52,52,53)');
-  disc(c, 64, 64, 58, 'rgb(17,17,18)');
-  c.fillStyle = '#e8e2cc';
-  c.strokeStyle = '#e8e2cc';
+  disc(c, 64, 64, 63, 'rgb(96,94,90)');
+  disc(c, 64, 64, 60, 'rgb(12,12,13)');
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.font = 'bold 13px sans-serif';
-  for (let v = 0; v <= max; v += step / 2) {
-    const a = 2.356 + (v / max) * 4.712,
-      big = Math.round(v / (step / 2)) % 2 === 0;
-    c.lineWidth = big ? 3 : 1.5;
-    c.strokeStyle = red && v >= red ? '#e0452f' : '#e8e2cc';
+  const at = (v) => 2.356 + (v / max) * 4.712;
+  if (red) {
+    c.strokeStyle = '#d8402a';
+    c.lineWidth = 7;
     c.beginPath();
-    c.moveTo(64 + Math.cos(a) * 57, 64 + Math.sin(a) * 57);
-    c.lineTo(64 + Math.cos(a) * (big ? 46 : 51), 64 + Math.sin(a) * (big ? 46 : 51));
+    c.arc(64, 64, 54, at(red), at(max));
     c.stroke();
-    if (big) c.fillText(String(v), 64 + Math.cos(a) * 36, 64 + Math.sin(a) * 36);
   }
-  c.font = '10px sans-serif';
-  c.fillText(unit, 64, 88);
+  for (let v = 0; v <= max + 0.01; v += step / 2) {
+    const a = at(v),
+      big = Math.round(v / (step / 2)) % 2 === 0;
+    c.lineWidth = big ? 4 : 2;
+    c.strokeStyle = '#f4eedb';
+    c.beginPath();
+    c.moveTo(64 + Math.cos(a) * 58, 64 + Math.sin(a) * 58);
+    c.lineTo(64 + Math.cos(a) * (big ? 47 : 51), 64 + Math.sin(a) * (big ? 47 : 51));
+    c.stroke();
+    c.fillStyle = '#f4eedb';
+    c.font = `bold ${max > 100 ? 15 : 18}px sans-serif`;
+    const r = max > 100 ? 33 : 36;
+    if (big) c.fillText(String(Math.round(v)), 64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+  }
+  c.font = 'bold 12px sans-serif';
+  c.fillStyle = '#c9c2ae';
+  c.fillText(unit, 64, 106);
 };
-def('speedo', 1, (c) => dial(c, 200, 40, 0, 'km/h'));
-def('tacho', 1, (c) => dial(c, 8, 1, 6.5, 'x1000'));
+def('speedo', 1, (c) => dial(c, 180, 30, 0, 'km/h'));
+def('speedo2', 1, (c) => dial(c, 240, 40, 0, 'km/h'));
+for (const red of [4700, 5000, 5600, 5700, 6200, 7200])
+  def('tacho' + red, 1, (c) => dial(c, 8, 1, red / 1000, 'x1000'));
 def('fuelg', 1, (c) => {
   fill(c, 'rgb(20,20,21)');
-  disc(c, 64, 64, 62, 'rgb(52,52,53)');
-  disc(c, 64, 64, 58, 'rgb(17,17,18)');
-  c.fillStyle = '#e8e2cc';
-  c.font = 'bold 20px sans-serif';
+  disc(c, 64, 64, 63, 'rgb(96,94,90)');
+  disc(c, 64, 64, 59, 'rgb(12,12,13)');
+  c.fillStyle = '#f4eedb';
+  c.font = 'bold 34px sans-serif';
   c.textAlign = 'center';
-  c.fillText('E', 28, 76);
-  c.fillText('F', 100, 76);
-  c.font = '13px sans-serif';
-  c.fillText('FUEL', 64, 104);
-  c.strokeStyle = '#e8e2cc';
-  c.lineWidth = 3;
+  c.textBaseline = 'middle';
+  c.fillText('E', 30, 84);
+  c.fillText('F', 98, 84);
   for (let i = 0; i <= 4; i++) {
     const a = 3.5 + (i / 4) * 2.42;
-    c.strokeStyle = i ? '#e8e2cc' : '#e0452f';
+    c.lineWidth = i % 2 ? 5 : 8;
+    c.strokeStyle = i ? '#f4eedb' : '#d8402a';
     c.beginPath();
     c.moveTo(64 + Math.cos(a) * 56, 64 + Math.sin(a) * 56);
-    c.lineTo(64 + Math.cos(a) * 46, 64 + Math.sin(a) * 46);
+    c.lineTo(64 + Math.cos(a) * 40, 64 + Math.sin(a) * 40);
     c.stroke();
   }
 });

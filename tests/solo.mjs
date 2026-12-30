@@ -691,6 +691,40 @@ await part('taxi', async () => {
     await kit.wait(800);
   });
 });
+await part('engine', async () => {
+  const r = await E(async () => {
+    const o = {},
+      c = kit.mycar(),
+      S = () => app.ses.S.cars[c.id];
+    if (game.me.held) await kit.press('drop');
+    await kit.getIn(c);
+    while (!c.v.engine) await kit.start();
+    await kit.wait(400);
+    await kit.press('enter');
+    await kit.until(() => !game.me.car, 4000);
+    await kit.until(() => c.mode === 'sleep', 8000);
+    await kit.wait(500);
+    o.left = [c.v.engine, c.flags & 1, S().en, c.rpm, c.mode];
+    const f = c.v.fuel,
+      p = c.pos.clone();
+    await kit.wait(3000);
+    o.drank = f - c.v.fuel;
+    o.crept = p.distanceTo(c.pos);
+    await kit.getIn(c);
+    await kit.wait(500);
+    o.back = c.v.engine;
+    await kit.press('ignition');
+    await kit.wait(400);
+    o.off = c.v.engine;
+    await kit.press('enter');
+    await kit.wait(900);
+    o.stays = [c.v.engine, S().en];
+    return o;
+  });
+  ok(r.left[0] && r.left[1] && r.left[2] === 1 && r.left[3] > 500, `engine keeps running when you get out (${r.left})`);
+  ok(r.drank > 0 && r.crept < 0.05, `it idles on fuel and stays put (${r.crept.toFixed(3)} m)`);
+  ok(r.back && !r.off && !r.stays[0] && !r.stays[1], 'still running on return, tap I stops it, and it stays off');
+});
 await part('extras', async () => {
   // things the other parts do not touch: power tools, functional furniture, the jerrycan
   const r = await E(async () => {

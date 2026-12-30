@@ -80,6 +80,7 @@ export class Game {
     await physics;
     this.ph = new Physics(this.T);
     this.world.colliders(this.ph);
+    this.world.freeze();
     this.D = this.world.D;
     this.env = makeEnv(this.D, this.T);
     this.sky = new Sky(this.scene);
@@ -95,7 +96,7 @@ export class Game {
     this.hose.frustumCulled = false;
     this.scene.add(this.hose);
     this.mirrorRT = new THREE.WebGLRenderTarget(256, 96);
-    this.mirrorCam = new THREE.PerspectiveCamera(38, 256 / 96, 0.3, 260);
+    this.mirrorCam = new THREE.PerspectiveCamera(38, 256 / 96, 0.3, 170);
     this.quality();
     addEventListener('resize', () => this.resize());
     progress(0.94, 'Warming up');
@@ -141,7 +142,10 @@ export class Game {
     const w = innerWidth,
       h = innerHeight;
     this.r.setPixelRatio(
-      Math.min(devicePixelRatio, 1.25) * settings.scale * this.q.scale * (settings.autoscale ? this.auto : 1),
+      Math.min(devicePixelRatio, this.q === QUALITY.high ? 1.25 : 1) *
+        settings.scale *
+        this.q.scale *
+        (settings.autoscale ? this.auto : 1),
     );
     this.r.setSize(w, h, false);
     this.canvas.style.imageRendering = settings.scale * this.q.scale * this.auto < 0.95 ? 'pixelated' : '';
@@ -158,7 +162,7 @@ export class Game {
     const f = this.arN / this.arT;
     this.arT = this.arN = 0;
     let a = this.auto;
-    if (f < 50) a = Math.max(0.6, a - (f < 35 ? 0.15 : 0.08));
+    if (f < 54) a = Math.max(0.5, a - (f < 30 ? 0.2 : f < 42 ? 0.12 : 0.06));
     else if (f > 57 && a < 1) {
       if (++this.arUp > 3) {
         a = Math.min(1, a + 0.05);
@@ -469,6 +473,7 @@ export class Game {
       l.position.set(q.p.x, q.p.y + 0.35, q.p.z);
       l.intensity = 9 * N * q.fl;
     });
+    U.uLit.value = this.spots_.some((l) => l.intensity > 0) || this.points_.some((l) => l.intensity > 0) ? 1 : 0;
     for (; gi < 72; gi++) this.gc[gi * 4 + 3] = 0;
     this.gg.attributes.position.needsUpdate = true;
     this.gg.attributes.c.needsUpdate = true;
@@ -1516,6 +1521,11 @@ export class Game {
   }
   render() {
     this.r.info.reset();
+    // on foot the sun's shadows are redrawn every other frame; in a car they must follow the cabin exactly
+    const sm = this.r.shadowMap;
+    this.sf = !this.sf;
+    sm.autoUpdate = false;
+    if (this.sf || !this.playing || this.me?.car || this.stats.fps < 25) sm.needsUpdate = true;
     this.r.render(this.scene, this.cam);
     this.stats.calls = this.r.info.render.calls;
     this.stats.tris = this.r.info.render.triangles;
@@ -1568,7 +1578,7 @@ export class Game {
         c.mir.push(q);
       }
     }
-    this.mf = ((this.mf ?? 0) + 1) % (this.q === QUALITY.high ? 2 : 3);
+    this.mf = ((this.mf ?? 0) + 1) % (this.q === QUALITY.high ? 2 : 4);
     if (this.mf) return;
     const S = c.spec.shape,
       p = c.place(0, S.style === 'van' || S.style === 'pickup' ? S.belt + 0.5 : S.belt + 0.25, -S.b + 0.25),

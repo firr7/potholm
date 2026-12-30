@@ -59,7 +59,7 @@ Keyboard and mouse on a computer. Every key except the mouse look can be changed
 | Mouse | Look | A / D | Steer |
 | Left button | Interact, use the tool in hand | E / Q | Shift up / down (R N 1 2 3 4 5, or P R N D) |
 | Right button | Throw, cancel | Space | Handbrake |
-| Space | Jump | I | Hold to start the engine, tap to stop it |
+| Space | Jump | I | Hold to start the engine, tap to stop it. It keeps running if you get out |
 | Shift | Run | L | Headlights |
 | C | Crouch | H | Horn |
 | E, 1 to 8 | Pocket a tool, take it out | N | Radio |

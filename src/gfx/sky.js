@@ -35,7 +35,7 @@ export class Sky {
     this.mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
-      depthTest: false,
+      depthTest: true, // drawn last among the solid things, so only sky you can see is computed
       uniforms: {
         ...U,
         uStars: { value: 0 },
@@ -48,7 +48,8 @@ export class Sky {
       fragmentShader: `varying vec3 vD; uniform vec3 uZenith, uHorizon, uFog, uFogSun, uSunDir, uSunCol, uMoon, uCloudCol; uniform float uStars, uTime, uCloud, uCrunch, uExposure, uWet;
         float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
-        float bayer(vec2 p){ ivec2 i = ivec2(p) & 3; int k = i.x + i.y * 4; const float m[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.); return (m[k] + 0.5) / 16.0 - 0.5; }
+        float by2(vec2 a){ a = floor(a); return fract(a.x * 0.5 + a.y * a.y * 0.75); }
+        float bayer(vec2 p){ return by2(p * 0.5) * 0.25 + by2(p) - 0.46875; }
         void main(){ vec3 d = normalize(vD); float h = max(d.y, 0.0); vec3 c = mix(uHorizon, uZenith, 1.0 - pow(1.0 - h, 2.6)); float s = max(dot(d, uSunDir), 0.0); c += uFogSun * (pow(s, 5.0) * 0.8 + pow(s, 40.0)); c += uSunCol * (smoothstep(0.9993, 0.9996, s) * 2.0 + pow(s, 900.0) * 0.6);
           float m = dot(d, uMoon); c += vec3(0.75, 0.8, 0.85) * smoothstep(0.99945, 0.9996, m) * uStars * (0.8 + 0.2 * vn(d.xy * 60.0)); vec2 g = floor(d.xz / (abs(d.y) + 0.35) * 150.0); float st = step(0.9965, h21(g)); c += vec3(0.9, 0.92, 1.0) * st * uStars * smoothstep(0.02, 0.25, d.y) * (0.5 + 0.5 * h21(g + 3.0));
           if (d.y > 0.01) { vec2 q = d.xz / (d.y + 0.12) * 1.35 + uTime * 0.004; float n = vn(q) * 0.5 + vn(q * 2.1 + 5.0) * 0.27 + vn(q * 4.3) * 0.15 + vn(q * 9.0) * 0.08; float k = smoothstep(1.0 - uCloud, 1.32 - uCloud, n + 0.22) * smoothstep(0.01, 0.16, d.y); float lit = smoothstep(0.35, 0.8, vn(q * 2.1 + 5.0 + uSunDir.xz * 0.25)); c = mix(c, mix(uCloudCol, uHorizon * 1.05, 1.0 - lit * 0.7), k * 0.82); }
@@ -58,7 +59,7 @@ export class Sky {
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), this.mat);
     this.dome.frustumCulled = false;
-    this.dome.renderOrder = -10;
+    this.dome.renderOrder = 4;
     scene.add(this.dome);
     this.k = {};
     this.flash = 0;

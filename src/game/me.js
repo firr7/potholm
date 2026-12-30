@@ -154,7 +154,6 @@ export class Me {
     if (seat === 0) {
       c.v.in.throttle = c.v.in.steer = c.v.in.brake = 0;
       c.o.hb = 1;
-      c.v.engine = false;
       if (c.v.s.gearbox === 'auto') c.v.gear = 'P';
       this.game.ses.act('carstat', { c: c.id, hb: 1 });
     }
