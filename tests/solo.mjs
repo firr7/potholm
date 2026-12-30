@@ -691,6 +691,40 @@ await part('taxi', async () => {
     await kit.wait(800);
   });
 });
+await part('walking', async () => {
+  const r = await E(async () => {
+    if (game.me.held) await kit.press('drop');
+    const st = game.me.step.bind(game.me),
+      out = {};
+    let V = [];
+    game.me.step = (dt, i) => {
+      const q = game.me.pos.clone();
+      st(dt, i);
+      V.push([Math.hypot(game.me.pos.x - q.x, game.me.pos.z - q.z) / dt, Math.hypot(game.me.vel.x, game.me.vel.z)]);
+    };
+    for (const [n, x, z, yaw] of [
+      ['lane', -520, -360, 0],
+      ['hardware', 474, 306, 0],
+      ['furniture', 386, 330, Math.PI],
+      ['depot', 386, 306, 0],
+    ]) {
+      kit.stand(x, z);
+      game.me.yaw = yaw;
+      await kit.wait(800);
+      V = [];
+      kit.hold('fwd');
+      await kit.wait(2200);
+      kit.hold('fwd', false);
+      out[n] = V.filter((q, i) => i > 20 && q[1] > 3 && q[0] < q[1] * 0.3).length;
+    }
+    delete game.me.step;
+    return out;
+  });
+  ok(
+    Object.values(r).every((n) => n === 0),
+    `no frozen steps while walking, inside or out: ${JSON.stringify(r)}`,
+  );
+});
 await part('engine', async () => {
   const r = await E(async () => {
     const o = {},

@@ -139,7 +139,10 @@ road. Wheels query the analytic road surface, not a mesh, so tarmac is smooth an
 - Measured: edge smoothing (MSAA) was the largest single cost, so only High has it. The sky is drawn last and your own
   cabin first, the ground reads only the textures that show, noise comes from a table, and headlight maths is skipped
   while nothing is lit.
-- "Lower it when slow" reduces the resolution step by step when the frame time stays high, and raises it again.
+- "Lower it when slow" reduces the resolution step by step when the frame time stays high, and raises it again. It
+  undoes a step that did not help and does not retry a height that proved too much, so it cannot flip back and forth.
+- Even frames matter more than cheap ones. Redrawing shadows every other frame saved time and looked like stutter.
+- Rapier's character controller sometimes returns no movement for a single step on flat floors; `me.js` asks twice.
 
 **Installable site**
 - Everything is in the first download (about 2 MB compressed), so the service worker stores all of it and solo works

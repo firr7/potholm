@@ -162,11 +162,26 @@ export class Game {
     const f = this.arN / this.arT;
     this.arT = this.arN = 0;
     let a = this.auto;
-    if (f < 54) a = Math.max(0.5, a - (f < 30 ? 0.2 : f < 42 ? 0.12 : 0.06));
-    else if (f > 57 && a < 1) {
-      if (++this.arUp > 3) {
-        a = Math.min(1, a + 0.05);
+    const top = this.arTop ?? 1;
+    if (this.arWas) {
+      // Did the last step down help? If not, the graphics chip is not what holds us back: undo it and leave it alone.
+      if (f < this.arWas.f * 1.06) {
+        a = this.arWas.a;
+        this.arRest = 45;
+      }
+      this.arWas = null;
+    } else if ((this.arRest = (this.arRest ?? 0) - 1) > 0);
+    else if (f < 50 && a > 0.5) {
+      this.arWas = { f, a };
+      if (this.arRose) this.arTop = a - 0.05; // it was the step up that was too much: do not try that again
+      a = Math.max(0.5, a - (f < 30 ? 0.2 : f < 42 ? 0.12 : 0.06));
+      this.arRose = false;
+      this.arUp = 0;
+    } else if (f > 57 && a < top) {
+      if (++this.arUp > 5) {
+        a = Math.min(top, a + 0.05);
         this.arUp = 0;
+        this.arRose = true;
       }
     } else this.arUp = 0;
     if (a !== this.auto) {
@@ -1521,11 +1536,6 @@ export class Game {
   }
   render() {
     this.r.info.reset();
-    // on foot the sun's shadows are redrawn every other frame; in a car they must follow the cabin exactly
-    const sm = this.r.shadowMap;
-    this.sf = !this.sf;
-    sm.autoUpdate = false;
-    if (this.sf || !this.playing || this.me?.car || this.stats.fps < 25) sm.needsUpdate = true;
     this.r.render(this.scene, this.cam);
     this.stats.calls = this.r.info.render.calls;
     this.stats.tris = this.r.info.render.triangles;

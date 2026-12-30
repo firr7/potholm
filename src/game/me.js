@@ -216,15 +216,32 @@ export class Me {
       }
       if (this.vel.y < -40) this.vel.y = -40;
     }
-    this.kc.computeColliderMovement(
-      this.col,
-      { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt },
-      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
-      groups(ALL, G.GROUND | G.STATIC | G.CAR | G.FURN),
-    );
-    const m = this.kc.computedMovement();
+    const go = (y) => {
+      this.kc.computeColliderMovement(
+        this.col,
+        { x: this.vel.x * dt, y, z: this.vel.z * dt },
+        RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+        groups(ALL, G.GROUND | G.STATIC | G.CAR | G.FURN),
+      );
+      return this.kc.computedMovement();
+    };
+    let m = go(this.vel.y * dt);
     const was = this.ground;
     this.ground = this.kc.computedGrounded();
+    // Now and then Rapier answers "no movement" for one step on a flat floor, because we also press down on it.
+    // Felt as stutter. Ask again without pressing down; at a real wall the answer stays the same.
+    const want = Math.hypot(this.vel.x, this.vel.z) * dt;
+    if (this.ground && this.vel.y <= 0 && want > 0.004 && Math.hypot(m.x, m.z) < want * 0.5) {
+      const h = Math.hypot(m.x, m.z),
+        n = go(0);
+      if (Math.hypot(n.x, n.z) > h * 1.2 + 0.001) m = n;
+    }
+    // a kerb or doorstep: lift the feet a little so it does not brake us
+    if (this.ground && this.vel.y <= 0 && want > 0.004 && m.y > 0.003 && Math.hypot(m.x, m.z) < want * 0.93) {
+      const h = Math.hypot(m.x, m.z),
+        n = go(0.045);
+      if (Math.hypot(n.x, n.z) > h * 1.05) m = n;
+    }
     if (this.ground && this.vel.y < 0) {
       if (!was && this.vel.y < -4) {
         g.audio?.step(this.surf(), 1);
